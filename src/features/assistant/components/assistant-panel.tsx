@@ -20,6 +20,24 @@ interface ChatEntry extends AssistantMessage {
   error?: boolean
 }
 
+const PROPOSAL_STATE_LABEL: Record<ProposalState, string> = {
+  pending: 'pendiente de confirmar',
+  confirmed: 'confirmada y guardada',
+  discarded: 'descartada',
+}
+
+/**
+ * Lo que se le manda al modelo en el historial. Cuando hubo una propuesta, la API responde con un
+ * texto fijo (sin gastar otra llamada al modelo), así que aquí se agregan sus datos y si se confirmó:
+ * sin esto, en el siguiente mensaje ("cámbiale la cantidad a 30") el modelo no sabría de qué se habla.
+ */
+function toHistoryMessage({ role, content, proposal, proposalState }: ChatEntry): AssistantMessage {
+  if (!proposal) return { role, content }
+  const state = PROPOSAL_STATE_LABEL[proposalState ?? 'pending']
+  return { role, content: `${content}
+[Propuesta "${proposal.title}" (${state}): ${proposal.lines.join(' · ')}]` }
+}
+
 const SUGGESTIONS = ['¿Qué productos están bajo el mínimo?', '¿Cuánto vendimos esta semana?', 'Busca el arroz y dime su stock']
 
 /**
@@ -52,7 +70,7 @@ export function AssistantPanel() {
     setEntries(next)
     setInput('')
     // Al modelo solo viajan los textos (sin errores locales ni propuestas).
-    const history = next.filter((e) => !e.error).map(({ role, content: c }) => ({ role, content: c }))
+    const history = next.filter((e) => !e.error).map(toHistoryMessage)
     chat.mutate(history, {
       onSuccess: (reply) =>
         setEntries((prev) => [

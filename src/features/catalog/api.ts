@@ -108,6 +108,9 @@ export interface ProductImportRow {
   row: number
   sku: string | null
   name: string | null
+  /** Unidades que entran como saldo inicial (null = sin stock). */
+  initialStock: number | null
+  cost: number | null
   status: 'valid' | 'error' | 'created'
   message: string | null
 }
@@ -118,6 +121,9 @@ export interface ProductImportResult {
   validRows: number
   errorRows: number
   created: number
+  /** Filas válidas que traen stock inicial. */
+  withStock: number
+  warehouseId: Guid | null
   rows: ProductImportRow[]
 }
 
@@ -128,13 +134,16 @@ export const productsApi = {
   prices: (id: Guid) => http.get<ProductPrice[]>(`/products/${id}/prices`).then((r) => r.data),
   create: (body: CreateProductRequest) => http.post<Product>('/products', body).then((r) => r.data),
   update: (id: Guid, body: UpdateProductRequest) => http.put<Product>(`/products/${id}`, body).then((r) => r.data),
-  /** Sube un .xlsx o .csv. Con `dryRun` solo valida y devuelve la vista previa; sin él crea las filas válidas. */
-  importFile: (file: File, dryRun: boolean) => {
+  /**
+   * Sube un .xlsx o .csv. Con `dryRun` solo valida y devuelve la vista previa; sin él crea las filas válidas.
+   * `warehouseId` es el almacén donde entra el `stock_inicial` (solo si el usuario puede ajustar inventario).
+   */
+  importFile: (file: File, dryRun: boolean, warehouseId?: Guid) => {
     const form = new FormData()
     form.append('file', file)
     return http
       // El cliente manda JSON por defecto: con multipart, axios deja que el navegador ponga el boundary.
-      .post<ProductImportResult>('/products/import', form, { params: { dryRun }, timeout: 120_000, headers: { 'Content-Type': 'multipart/form-data' } })
+      .post<ProductImportResult>('/products/import', form, { params: clean({ dryRun, warehouseId }), timeout: 120_000, headers: { 'Content-Type': 'multipart/form-data' } })
       .then((r) => r.data)
   },
   changePrice: (id: Guid, price: number) =>

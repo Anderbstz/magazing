@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { KeyRound, Plus } from 'lucide-react'
+import { KeyRound, Lock, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
@@ -58,7 +58,10 @@ export function RolesPage() {
             <Card key={role.roleId} className="flex flex-col p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="font-semibold text-slate-900">{role.name}</h2>
+                  <h2 className="flex items-center gap-1.5 font-semibold text-slate-900">
+                    {role.name}
+                    {role.isLocked && <Lock className="size-3.5 text-slate-400" role="img" aria-label="Rol protegido" />}
+                  </h2>
                   <p className="mt-0.5 text-sm text-slate-500">{role.description ?? 'Sin descripción'}</p>
                 </div>
                 <Badge tone="info" className="tabular shrink-0">
@@ -82,7 +85,7 @@ export function RolesPage() {
                 onClick={() => setEditing(role)}
                 disabled={!permissions.data}
               >
-                <KeyRound className="size-4" /> {can(P.UsersManage) ? 'Editar permisos' : 'Ver permisos'}
+                <KeyRound className="size-4" /> {can(P.UsersManage) && !role.isLocked ? 'Editar permisos' : 'Ver permisos'}
               </Button>
             </Card>
           ))}
@@ -178,7 +181,7 @@ function RolePermissionsDialog({
   onClose: () => void
 }) {
   const can = useCan()
-  const readOnly = !can(P.UsersManage)
+  const readOnly = !can(P.UsersManage) || role.isLocked
   const update = useUpdateRolePermissions()
   const [selected, setSelected] = useState(() => codesToIds(role.permissions, permissions))
 
@@ -209,6 +212,12 @@ function RolePermissionsDialog({
         )
       }
     >
+      {role.isLocked && (
+        <p className="mb-4 flex items-start gap-2 rounded-lg bg-sky-50 p-3 text-sm text-sky-800 ring-1 ring-sky-200">
+          <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          ADMIN siempre tiene todos los permisos, incluidos los que se agreguen en el futuro. Para dar menos acceso, crea otro rol.
+        </p>
+      )}
       <PermissionPicker permissions={permissions} selected={selected} onChange={setSelected} readOnly={readOnly} />
     </Dialog>
   )

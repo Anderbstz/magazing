@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Check, Copy, KeyRound, Pencil, Plus, Search } from 'lucide-react'
+import { Check, Copy, Crown, KeyRound, Pencil, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useForm, useWatch } from 'react-hook-form'
@@ -27,6 +27,7 @@ import type { Role, User, UserAccess } from '../api'
 import { useCreateUser, useResetUserAccess, useRoles, useUpdateUser, useUsers } from '../queries'
 
 const PAGE_SIZE = 20
+const OWNER_LOCKED = 'Cuenta propietaria: solo su dueño puede modificarla'
 
 export function UsersPage() {
   const [page, setPage] = useState(1)
@@ -49,6 +50,8 @@ export function UsersPage() {
   const [access, setAccess] = useState<UserAccess | null>(null)
   const [resetting, setResetting] = useState<User | null>(null)
   const resetAccess = useResetUserAccess()
+  const { user: me } = useSession()
+  const ownerLocked = (u: User) => u.isOwner && u.userId !== me?.userId
 
   function closeForm() {
     setFormOpen(false)
@@ -109,7 +112,14 @@ export function UsersPage() {
                 {users.data.items.map((u) => (
                   <TR key={u.userId}>
                     <TD>
-                      <div className="font-medium text-slate-900">{u.fullName}</div>
+                      <div className="flex items-center gap-1.5 font-medium text-slate-900">
+                        {u.fullName}
+                        {u.isOwner && (
+                          <Badge tone="info" className="gap-1">
+                            <Crown className="size-3" aria-hidden="true" /> Propietario
+                          </Badge>
+                        )}
+                      </div>
                       <div className="text-xs text-slate-500">@{u.username}</div>
                     </TD>
                     <TD className="hidden md:table-cell">{u.email}</TD>
@@ -135,14 +145,21 @@ export function UsersPage() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            title="Reenviar acceso"
+                            title={ownerLocked(u) ? OWNER_LOCKED : 'Reenviar acceso'}
                             aria-label={`Reenviar acceso a ${u.username}`}
-                            disabled={!u.isActive}
+                            disabled={!u.isActive || ownerLocked(u)}
                             onClick={() => setResetting(u)}
                           >
                             <KeyRound className="size-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" title="Editar" aria-label={`Editar ${u.username}`} onClick={() => openForm(u)}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title={ownerLocked(u) ? OWNER_LOCKED : 'Editar'}
+                            aria-label={`Editar ${u.username}`}
+                            disabled={ownerLocked(u)}
+                            onClick={() => openForm(u)}
+                          >
                             <Pencil className="size-4" />
                           </Button>
                         </div>
@@ -226,6 +243,7 @@ function UserFormDialog({
   const { user: me } = useSession()
   const pending = create.isPending || update.isPending
 
+  const [confirmDemote, setConfirmDemote] = useState<FormValues | null>(null)
   const form = useForm<FormValues>({ resolver: zodResolver(baseSchema) })
   const { errors } = form.formState
 
@@ -241,6 +259,15 @@ function UserFormDialog({
   }, [open, user, roles.data, form])
 
   function onSubmit(values: FormValues) {
+    const losesAdmin = !!user && user.roles.includes('ADMIN') && !!adminRoleId && !values.roleIds.includes(adminRoleId)
+    if (losesAdmin) {
+      setConfirmDemote(values)
+      return
+    }
+    save(values)
+  }
+
+  function save(values: FormValues) {
     if (user) {
       const rolesChanged =
         [...namesToIds(user.roles, roles.data ?? [])].sort().join() !== [...values.roleIds].sort().join()
@@ -291,95 +318,113 @@ function UserFormDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={isEdit ? 'Editar usuario' : 'Nuevo usuario'}
-      description={isEdit ? `@${user.username}` : undefined}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={pending}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="user-form" loading={pending}>
-            Guardar
-          </Button>
-        </>
-      }
-    >
-      <form id="user-form" noValidate className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
-        {!isEdit && (
-          <Field label="Usuario" htmlFor="u-username" required error={errors.username?.message}>
-            <Input id="u-username" autoComplete="off" aria-invalid={!!errors.username} {...form.register('username')} />
+    <>
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title={isEdit ? 'Editar usuario' : 'Nuevo usuario'}
+        description={isEdit ? `@${user.username}` : undefined}
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={pending}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="user-form" loading={pending}>
+              Guardar
+            </Button>
+          </>
+        }
+      >
+        <form id="user-form" noValidate className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
+          {!isEdit && (
+            <Field label="Usuario" htmlFor="u-username" required error={errors.username?.message}>
+              <Input id="u-username" autoComplete="off" aria-invalid={!!errors.username} {...form.register('username')} />
+            </Field>
+          )}
+          <Field label="Nombre completo" htmlFor="u-fullname" required error={errors.fullName?.message}>
+            <Input id="u-fullname" aria-invalid={!!errors.fullName} {...form.register('fullName')} />
           </Field>
-        )}
-        <Field label="Nombre completo" htmlFor="u-fullname" required error={errors.fullName?.message}>
-          <Input id="u-fullname" aria-invalid={!!errors.fullName} {...form.register('fullName')} />
-        </Field>
-        <Field
-          label="Correo"
-          htmlFor="u-email"
-          required
-          error={errors.email?.message}
-          hint={isEdit ? undefined : 'Le llegará su usuario y una contraseña temporal, que deberá cambiar al ingresar.'}
-        >
-          <Input id="u-email" type="email" aria-invalid={!!errors.email} {...form.register('email')} />
-        </Field>
+          <Field
+            label="Correo"
+            htmlFor="u-email"
+            required
+            error={errors.email?.message}
+            hint={isEdit ? undefined : 'Le llegará su usuario y una contraseña temporal, que deberá cambiar al ingresar.'}
+          >
+            <Input id="u-email" type="email" aria-invalid={!!errors.email} {...form.register('email')} />
+          </Field>
 
-        <fieldset>
-          <legend className="mb-2 text-sm font-medium text-slate-700">Roles</legend>
-          {roles.isPending ? (
-            <p className="text-sm text-slate-500">Cargando roles…</p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {roles.data?.map((r) => {
-                const disabled = r.roleId === adminRoleId ? lockOwnAdmin : adminSelected
-                return (
-                  <label
-                    key={r.roleId}
-                    className={cn(
-                      'flex items-start gap-2 rounded-lg p-2 text-sm ring-1 ring-slate-200',
-                      disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-slate-50',
-                    )}
-                  >
-                    <Checkbox
-                      className="mt-0.5"
-                      checked={selectedRoles.includes(r.roleId)}
-                      disabled={disabled}
-                      onChange={(e) => toggleRole(r.roleId, e.target.checked)}
-                    />
-                    <span>
-                      <span className="font-medium text-slate-800">{r.name}</span>
-                      {r.description && <span className="block text-xs text-slate-500">{r.description}</span>}
-                    </span>
-                  </label>
-                )
-              })}
-            </div>
-          )}
-          {lockOwnAdmin ? (
-            <p className="mt-1.5 text-xs text-slate-500">No puedes quitarte a ti mismo el rol ADMIN.</p>
-          ) : (
-            adminSelected && <p className="mt-1.5 text-xs text-slate-500">ADMIN ya incluye todos los permisos: no hace falta otro rol.</p>
-          )}
-          {errors.roleIds && (
-            <p role="alert" className="mt-1.5 text-xs text-red-600">
-              {errors.roleIds.message}
-            </p>
-          )}
-        </fieldset>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-slate-700">Roles</legend>
+            {roles.isPending ? (
+              <p className="text-sm text-slate-500">Cargando roles…</p>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {roles.data?.map((r) => {
+                  const disabled = r.roleId === adminRoleId ? lockOwnAdmin : adminSelected
+                  return (
+                    <label
+                      key={r.roleId}
+                      className={cn(
+                        'flex items-start gap-2 rounded-lg p-2 text-sm ring-1 ring-slate-200',
+                        disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-slate-50',
+                      )}
+                    >
+                      <Checkbox
+                        className="mt-0.5"
+                        checked={selectedRoles.includes(r.roleId)}
+                        disabled={disabled}
+                        onChange={(e) => toggleRole(r.roleId, e.target.checked)}
+                      />
+                      <span>
+                        <span className="font-medium text-slate-800">{r.name}</span>
+                        {r.description && <span className="block text-xs text-slate-500">{r.description}</span>}
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+            )}
+            {lockOwnAdmin ? (
+              <p className="mt-1.5 text-xs text-slate-500">No puedes quitarte a ti mismo el rol ADMIN.</p>
+            ) : (
+              adminSelected && <p className="mt-1.5 text-xs text-slate-500">ADMIN ya incluye todos los permisos: no hace falta otro rol.</p>
+            )}
+            {errors.roleIds && (
+              <p role="alert" className="mt-1.5 text-xs text-red-600">
+                {errors.roleIds.message}
+              </p>
+            )}
+          </fieldset>
 
-        {isEdit &&
-          (isSelf ? (
-            <p className="text-xs text-slate-500">No puedes desactivar tu propia cuenta.</p>
-          ) : (
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <Checkbox {...form.register('isActive')} />
-              Activo
-            </label>
-          ))}
-      </form>
-    </Dialog>
+          {isEdit &&
+            (isSelf ? (
+              <p className="text-xs text-slate-500">No puedes desactivar tu propia cuenta.</p>
+            ) : (
+              <label className="flex items-center gap-2 text-sm text-slate-700">
+                <Checkbox {...form.register('isActive')} />
+                Activo
+              </label>
+            ))}
+        </form>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmDemote}
+        title="Quitar el rol ADMIN"
+        message={
+          user
+            ? `@${user.username} dejará de ser administrador: perderá el acceso a Usuarios, Roles y Configuración, y solo verá los módulos de sus nuevos roles.`
+            : ''
+        }
+        confirmLabel="Quitar ADMIN"
+        onConfirm={() => {
+          if (confirmDemote) save(confirmDemote)
+          setConfirmDemote(null)
+        }}
+        onClose={() => setConfirmDemote(null)}
+      />
+    </>
   )
 }
 

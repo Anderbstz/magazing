@@ -18,6 +18,8 @@ export interface User {
   /** Tiene una contraseña temporal sin cambiar (cuenta nueva o acceso reenviado). */
   mustChangePassword: boolean
   tempPasswordExpiresAt: IsoDate | null
+  /** Cuenta del dueño: solo ella misma puede modificarse. */
+  isOwner: boolean
 }
 
 /** Respuesta al crear una cuenta o reenviar el acceso: la contraseña temporal se ve una sola vez. */
@@ -46,6 +48,8 @@ export interface Role {
   roleId: Guid
   name: string
   description: string | null
+  /** ADMIN: siempre tiene todos los permisos y no se edita. */
+  isLocked: boolean
   /** Códigos de permiso (`catalog.read`…), no IDs. */
   permissions: string[]
 }

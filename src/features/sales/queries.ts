@@ -10,7 +10,8 @@ export const salesKeys = {
   customerList: (p: object) => ['customers', 'list', p] as const,
   sales: ['sales'] as const,
   saleList: (f: SaleFilters) => ['sales', 'list', f] as const,
-  topProducts: (warehouseId: Guid) => ['sales', 'top-products', warehouseId] as const,
+  topProducts: (warehouseId: Guid, categoryId: Guid | null) => ['sales', 'top-products', warehouseId, categoryId] as const,
+  posCategories: ['sales', 'pos-categories'] as const,
   sale: (id: Guid) => ['sales', id] as const,
 }
 
@@ -18,14 +19,18 @@ export function usePaymentMethods() {
   return useQuery({ queryKey: salesKeys.paymentMethods, queryFn: salesApi.paymentMethods, staleTime: 10 * 60_000 })
 }
 
-export function usePosTopProducts(warehouseId: Guid) {
+export function usePosTopProducts(warehouseId: Guid, categoryId: Guid | null = null) {
   return useQuery({
-    queryKey: salesKeys.topProducts(warehouseId),
-    queryFn: () => salesApi.topProducts(warehouseId),
+    queryKey: salesKeys.topProducts(warehouseId, categoryId),
+    queryFn: () => (categoryId ? salesApi.topProducts(warehouseId, 24, categoryId) : salesApi.topProducts(warehouseId)),
     enabled: !!warehouseId,
     staleTime: 60_000,
     meta: { silent: true },
   })
+}
+
+export function usePosCategories() {
+  return useQuery({ queryKey: salesKeys.posCategories, queryFn: salesApi.posCategories, staleTime: 5 * 60_000, meta: { silent: true } })
 }
 
 export function useCustomers(params: PageParams & { isActive?: boolean }, enabled = true) {

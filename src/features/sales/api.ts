@@ -114,6 +114,13 @@ export const customersApi = {
 }
 
 /** Espejo de `PosProductDto`. */
+/** Categoría con productos activos, para las pestañas del punto de venta. */
+export interface PosCategory {
+  categoryId: Guid
+  name: string
+  productCount: number
+}
+
 export interface PosProduct {
   product: Product
   quantitySold: number
@@ -125,8 +132,12 @@ export const salesApi = {
   list: (filters: SaleFilters) => http.get<PagedResult<SaleSummary>>('/sales', { params: clean(filters) }).then((r) => r.data),
   get: (id: Guid) => http.get<SaleDetail>(`/sales/${id}`).then((r) => r.data),
   create: (body: CreateSaleRequest) => http.post<SaleDetail>('/sales', body).then((r) => r.data),
-  /** Más vendidos de los últimos 30 días (o los primeros activos si aún no hay ventas), con stock del almacén. */
-  topProducts: (warehouseId: Guid, limit = 12) =>
-    http.get<PosProduct[]>('/sales/top-products', { params: { warehouseId, limit } }).then((r) => r.data),
+  /**
+   * Más vendidos de los últimos 30 días (o los primeros activos si aún no hay ventas), con stock del almacén.
+   * Con `categoryId`, solo los de esa categoría.
+   */
+  topProducts: (warehouseId: Guid, limit = 12, categoryId?: Guid) =>
+    http.get<PosProduct[]>('/sales/top-products', { params: clean({ warehouseId, limit, categoryId }) }).then((r) => r.data),
+  posCategories: () => http.get<PosCategory[]>('/sales/pos-categories').then((r) => r.data),
   cancel: (id: Guid, reason: string) => http.post<SaleDetail>(`/sales/${id}/cancel`, { reason }).then((r) => r.data),
 }

@@ -13,6 +13,7 @@ import { session } from '@/features/auth/session'
 import { formatDateTime } from '@/lib/format'
 import { describeUserAgent, sessionIdFromToken } from '@/lib/user-agent'
 import type { ActiveSession } from '../api'
+import { ClosedSessionsCard } from '../components/closed-sessions-card'
 import { useActiveSessions, useRevokeInactiveSessions, useRevokeSession } from '../queries'
 
 const relative = new Intl.RelativeTimeFormat('es-PE', { numeric: 'auto' })
@@ -144,8 +145,11 @@ export function SessionsPage() {
       </Card>
 
       <p className="mt-3 text-xs text-slate-500">
-        Al cerrar una sesión, ese equipo ya no puede renovar su acceso: sale del sistema en cuanto vence su token (máximo 30 minutos).
+        Al cerrar una sesión, ese equipo ya no puede renovar su acceso: sale del sistema en cuanto vence su token (máximo 30 minutos). Las
+        sesiones sin uso por más de 3 días se cierran solas.
       </p>
+
+      <ClosedSessionsCard />
 
       <ConfirmDialog
         open={confirmCleanUp}

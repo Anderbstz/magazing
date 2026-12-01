@@ -98,6 +98,10 @@ export function useActiveSessions() {
   return useQuery({ queryKey: adminKeys.sessions, queryFn: sessionsApi.list, refetchInterval: 60_000 })
 }
 
+export function useClosedSessions(days: number) {
+  return useQuery({ queryKey: [...adminKeys.sessions, 'closed', days], queryFn: () => sessionsApi.closed(days), placeholderData: keepPreviousData })
+}
+
 export function useRevokeSession() {
   const qc = useQueryClient()
   return useMutation({

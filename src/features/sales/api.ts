@@ -111,6 +111,8 @@ export const customersApi = {
   create: (body: CustomerRequest) => http.post<Customer>('/customers', body).then((r) => r.data),
   update: (id: Guid, body: CustomerRequest & { isActive: boolean }) =>
     http.put<Customer>(`/customers/${id}`, body).then((r) => r.data),
+  /** Solo para clientes sin ventas; los que ya compraron se desactivan. */
+  remove: (id: Guid) => http.delete(`/customers/${id}`).then(() => undefined),
 }
 
 /** Espejo de `PosProductDto`. */

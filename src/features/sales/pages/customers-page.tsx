@@ -1,9 +1,10 @@
-import { Pencil, Plus, Search } from 'lucide-react'
+import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader } from '@/components/page-header'
 import { ActiveBadge, Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Pagination } from '@/components/ui/pagination'
 import { LoadingBlock } from '@/components/ui/spinner'
@@ -12,7 +13,7 @@ import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import type { Customer } from '../api'
 import { CustomerDialog } from '../components/customer-dialog'
-import { useCustomers } from '../queries'
+import { useCustomers, useDeleteCustomer } from '../queries'
 
 export function CustomersPage() {
   const [page, setPage] = useState(1)
@@ -21,6 +22,8 @@ export function CustomersPage() {
   const customers = useCustomers({ page, pageSize: 20, search: debounced || undefined })
   const [editing, setEditing] = useState<Customer | null>(null)
   const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState<Customer | null>(null)
+  const remove = useDeleteCustomer()
 
   return (
     <>
@@ -98,18 +101,30 @@ export function CustomersPage() {
                       </TD>
                       <TD>
                         {!generic && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Editar"
-                            aria-label={`Editar ${c.fullName}`}
-                            onClick={() => {
-                              setEditing(c)
-                              setOpen(true)
-                            }}
-                          >
-                            <Pencil className="size-4" />
-                          </Button>
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Editar"
+                              aria-label={`Editar ${c.fullName}`}
+                              onClick={() => {
+                                setEditing(c)
+                                setOpen(true)
+                              }}
+                            >
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Eliminar"
+                              aria-label={`Eliminar ${c.fullName}`}
+                              className="hover:text-red-600"
+                              onClick={() => setDeleting(c)}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
                         )}
                       </TD>
                     </TR>
@@ -123,6 +138,20 @@ export function CustomersPage() {
       </Card>
 
       {open && <CustomerDialog customer={editing} onClose={() => setOpen(false)} />}
+
+      <ConfirmDialog
+        open={!!deleting}
+        title="Eliminar cliente"
+        message={
+          deleting
+            ? `Se eliminará ${deleting.fullName} (${deleting.documentType} ${deleting.documentNumber}). Solo se puede si nunca tuvo ventas; si ya compró, desactívalo desde Editar para conservar su historial.`
+            : ''
+        }
+        confirmLabel="Eliminar cliente"
+        loading={remove.isPending}
+        onConfirm={() => deleting && remove.mutate(deleting.customerId, { onSettled: () => setDeleting(null) })}
+        onClose={() => setDeleting(null)}
+      />
     </>
   )
 }

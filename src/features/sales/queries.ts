@@ -37,6 +37,18 @@ export function useCustomers(params: PageParams & { isActive?: boolean }, enable
   })
 }
 
+export function useDeleteCustomer() {
+  const qc = useQueryClient()
+  return useMutation({
+    meta: { errorTitle: 'No se pudo eliminar el cliente' },
+    mutationFn: (id: Guid) => customersApi.remove(id),
+    onSuccess: () => {
+      toast.success('Cliente eliminado')
+      return qc.invalidateQueries({ queryKey: salesKeys.customers })
+    },
+  })
+}
+
 export function useSaveCustomer() {
   const qc = useQueryClient()
   return useMutation({

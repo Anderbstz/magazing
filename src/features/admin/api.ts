@@ -97,8 +97,27 @@ export interface ActiveSession {
   expiresAt: IsoDate
 }
 
+/** Por qué se cerró una sesión (`refresh_tokens.revoke_reason`). */
+export type SessionCloseReason = 'LOGOUT' | 'ADMIN' | 'INACTIVE' | 'ACCOUNT' | 'PASSWORD' | 'CLEANUP' | 'ROTATED'
+
+/** Espejo de `ClosedSessionDto`. `reason` es null en las sesiones cerradas antes de registrar el motivo. */
+export interface ClosedSession {
+  sessionId: Guid
+  userId: Guid
+  username: string
+  fullName: string
+  ipAddress: string | null
+  userAgent: string | null
+  startedAt: IsoDate
+  closedAt: IsoDate
+  reason: SessionCloseReason | null
+  closedById: Guid | null
+  closedByName: string | null
+}
+
 export const sessionsApi = {
   list: () => http.get<ActiveSession[]>('/sessions').then((r) => r.data),
+  closed: (days: number) => http.get<ClosedSession[]>('/sessions/closed', { params: { days } }).then((r) => r.data),
   revoke: (id: Guid) => http.delete<void>(`/sessions/${id}`).then(() => undefined),
   /** Cierra las sesiones sin actividad en las últimas `hours` horas (menos la propia). Devuelve cuántas cerró. */
   revokeInactive: (hours: number) =>

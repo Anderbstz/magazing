@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useSaveProduct } from '@/features/catalog/queries'
+import { useAdjustStock, useCreateTransfer } from '@/features/inventory/queries'
 import { useSavePurchaseOrder } from '@/features/purchases/queries'
 import { cn } from '@/lib/utils'
 import type { AssistantMessage, AssistantProposal } from '../api'
@@ -52,6 +53,8 @@ export function AssistantPanel() {
   const chat = useAssistantChat()
   const saveProduct = useSaveProduct()
   const saveOrder = useSavePurchaseOrder()
+  const saveAdjustment = useAdjustStock()
+  const saveTransfer = useCreateTransfer()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -90,7 +93,27 @@ export function AssistantPanel() {
   }
 
   function confirm(index: number, proposal: AssistantProposal) {
-    if (proposal.kind === 'create_product') {
+    if (proposal.kind === 'create_adjustment') {
+      saveAdjustment.mutate(proposal.request, {
+        onSuccess: (movement) =>
+          setProposalState(
+            index,
+            'confirmed',
+            { to: '/inventory/kardex', label: 'Ver kardex' },
+            `Listo: registré el ajuste de ${movement.productName}. El stock quedó en ${movement.balanceAfter}.`,
+          ),
+      })
+    } else if (proposal.kind === 'create_transfer') {
+      saveTransfer.mutate(proposal.request, {
+        onSuccess: (transfer) =>
+          setProposalState(
+            index,
+            'confirmed',
+            { to: '/inventory/transfers', label: `Ver ${transfer.code}` },
+            `Listo: creé la transferencia ${transfer.code}. Complétala en Transferencias cuando la mercadería llegue al destino.`,
+          ),
+      })
+    } else if (proposal.kind === 'create_product') {
       saveProduct.mutate(
         { body: proposal.request },
         {
@@ -126,7 +149,7 @@ export function AssistantPanel() {
     }
   }
 
-  const saving = saveProduct.isPending || saveOrder.isPending
+  const saving = saveProduct.isPending || saveOrder.isPending || saveAdjustment.isPending || saveTransfer.isPending
 
   return (
     <>

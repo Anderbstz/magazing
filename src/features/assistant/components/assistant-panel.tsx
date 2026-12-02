@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useSaveProduct } from '@/features/catalog/queries'
+import { useAdjustStock, useCreateTransfer } from '@/features/inventory/queries'
 import { useSavePurchaseOrder } from '@/features/purchases/queries'
 import { cn } from '@/lib/utils'
 import type { AssistantMessage, AssistantProposal } from '../api'
@@ -20,6 +21,24 @@ interface ChatEntry extends AssistantMessage {
   error?: boolean
 }
 
+const PROPOSAL_STATE_LABEL: Record<ProposalState, string> = {
+  pending: 'pendiente de confirmar',
+  confirmed: 'confirmada y guardada',
+  discarded: 'descartada',
+}
+
+/**
+ * Lo que se le manda al modelo en el historial. Cuando hubo una propuesta, la API responde con un
+ * texto fijo (sin gastar otra llamada al modelo), así que aquí se agregan sus datos y si se confirmó:
+ * sin esto, en el siguiente mensaje ("cámbiale la cantidad a 30") el modelo no sabría de qué se habla.
+ */
+function toHistoryMessage({ role, content, proposal, proposalState }: ChatEntry): AssistantMessage {
+  if (!proposal) return { role, content }
+  const state = PROPOSAL_STATE_LABEL[proposalState ?? 'pending']
+  return { role, content: `${content}
+[Propuesta "${proposal.title}" (${state}): ${proposal.lines.join(' · ')}]` }
+}
+
 const SUGGESTIONS = ['¿Qué productos están bajo el mínimo?', '¿Cuánto vendimos esta semana?', 'Busca el arroz y dime su stock']
 
 /**
@@ -34,6 +53,8 @@ export function AssistantPanel() {
   const chat = useAssistantChat()
   const saveProduct = useSaveProduct()
   const saveOrder = useSavePurchaseOrder()
+  const saveAdjustment = useAdjustStock()
+  const saveTransfer = useCreateTransfer()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -52,7 +73,7 @@ export function AssistantPanel() {
     setEntries(next)
     setInput('')
     // Al modelo solo viajan los textos (sin errores locales ni propuestas).
-    const history = next.filter((e) => !e.error).map(({ role, content: c }) => ({ role, content: c }))
+    const history = next.filter((e) => !e.error).map(toHistoryMessage)
     chat.mutate(history, {
       onSuccess: (reply) =>
         setEntries((prev) => [
@@ -72,7 +93,27 @@ export function AssistantPanel() {
   }
 
   function confirm(index: number, proposal: AssistantProposal) {
-    if (proposal.kind === 'create_product') {
+    if (proposal.kind === 'create_adjustment') {
+      saveAdjustment.mutate(proposal.request, {
+        onSuccess: (movement) =>
+          setProposalState(
+            index,
+            'confirmed',
+            { to: '/inventory/kardex', label: 'Ver kardex' },
+            `Listo: registré el ajuste de ${movement.productName}. El stock quedó en ${movement.balanceAfter}.`,
+          ),
+      })
+    } else if (proposal.kind === 'create_transfer') {
+      saveTransfer.mutate(proposal.request, {
+        onSuccess: (transfer) =>
+          setProposalState(
+            index,
+            'confirmed',
+            { to: '/inventory/transfers', label: `Ver ${transfer.code}` },
+            `Listo: creé la transferencia ${transfer.code}. Complétala en Transferencias cuando la mercadería llegue al destino.`,
+          ),
+      })
+    } else if (proposal.kind === 'create_product') {
       saveProduct.mutate(
         { body: proposal.request },
         {
@@ -108,7 +149,7 @@ export function AssistantPanel() {
     }
   }
 
-  const saving = saveProduct.isPending || saveOrder.isPending
+  const saving = saveProduct.isPending || saveOrder.isPending || saveAdjustment.isPending || saveTransfer.isPending
 
   return (
     <>

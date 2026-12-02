@@ -5,6 +5,7 @@
  */
 import { http } from '@/api/http'
 import type { CreateProductRequest } from '@/features/catalog/api'
+import type { AdjustmentRequest, CreateTransferRequest } from '@/features/inventory/api'
 import type { PurchaseOrderRequest } from '@/features/purchases/api'
 
 export interface AssistantMessage {
@@ -15,6 +16,8 @@ export interface AssistantMessage {
 export type AssistantProposal =
   | { kind: 'create_product'; title: string; lines: string[]; request: CreateProductRequest }
   | { kind: 'create_purchase_order'; title: string; lines: string[]; request: PurchaseOrderRequest }
+  | { kind: 'create_adjustment'; title: string; lines: string[]; request: AdjustmentRequest }
+  | { kind: 'create_transfer'; title: string; lines: string[]; request: CreateTransferRequest }
 
 export interface AssistantReply {
   message: string
